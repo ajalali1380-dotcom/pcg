@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>PCG — درمانِ ترس</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#04060a;--ink:#c8d2e0;--dim:#5e6a82;--cure:#3fb6c4;--fear:#a4243b;--glow:#7fa8d4}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Vazirmatn',sans-serif;background:var(--bg);color:var(--ink);user-select:none;position:fixed;inset:0}
+.fill{position:absolute;inset:0}
+
+/* صحنه */
+#scene{position:absolute;inset:0;overflow:hidden;transition:opacity .9s;background:#04060a}
+#scene.fading{opacity:0}
+#svghost{position:absolute;inset:0}
+#svghost svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fog{position:absolute;inset:-12%;opacity:.4;mix-blend-mode:screen;pointer-events:none;
+  background:radial-gradient(ellipse 50% 40% at 40% 55%,rgba(80,120,150,.16),transparent 60%),
+             radial-gradient(ellipse 40% 30% at 70% 45%,rgba(70,90,130,.12),transparent 55%);
+  animation:fogA 24s ease-in-out infinite alternate}
+#fog2{position:absolute;inset:-12%;opacity:.28;mix-blend-mode:screen;pointer-events:none;
+  background:radial-gradient(ellipse 60% 50% at 60% 60%,rgba(110,130,160,.1),transparent 55%);
+  animation:fogA 32s ease-in-out infinite alternate-reverse}
+@keyframes fogA{from{transform:translate(0,0) scale(1)}to{transform:translate(-5%,3%) scale(1.08)}}
+#beam{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;
+  background:radial-gradient(circle 220px at var(--lx,50%) var(--ly,46%),rgba(180,230,240,.32),transparent 65%);
+  transition:background .1s linear}
+#dark{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle var(--r,240px) at var(--lx,50%) var(--ly,46%),
+    transparent 0%,transparent 34%,rgba(3,5,9,.6) 58%,rgba(1,2,5,.94) 100%);
+  transition:background .12s linear}
+body.tense #dark{--r:185px}
+body.panic #dark{--r:135px;animation:flick 3.2s infinite}
+@keyframes flick{0%,96%,100%{opacity:1}97%{opacity:.55}98%{opacity:.85}99%{opacity:.6}}
+#grain{position:absolute;inset:0;pointer-events:none;opacity:.05;z-index:7;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='80' height='80' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grainA .4s steps(2) infinite}
+@keyframes grainA{0%{transform:translate(0,0)}50%{transform:translate(-2%,1%)}100%{transform:translate(1%,-1%)}}
+
+/* نقاط تعامل */
+.hot{position:absolute;width:46px;height:46px;margin:-23px;cursor:pointer;z-index:6;opacity:0;
+  transition:opacity .4s,transform .2s;background:transparent;border:none;padding:0}
+.hot.seen{opacity:1}
+.hot::after{content:'';position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(127,200,212,.55);
+  box-shadow:0 0 18px rgba(90,200,220,.4),inset 0 0 10px rgba(90,200,220,.22);animation:breathe 2.4s ease-in-out infinite}
+.hot:active{transform:scale(.9)}
+@keyframes breathe{0%,100%{transform:scale(.82);opacity:.5}50%{transform:scale(1.06);opacity:1}}
+.hot.done{opacity:.25}
+.hot.done::after{border-color:rgba(90,180,140,.5);box-shadow:0 0 12px rgba(90,180,140,.3);animation:none}
+
+/* HUD */
+#hud{position:absolute;top:env(safe-area-inset-top);left:0;right:0;display:flex;justify-content:space-between;
+  align-items:center;padding:12px 16px;z-index:8;pointer-events:none}
+#who{font-size:.78rem;color:var(--dim)}
+#fearbar{display:flex;gap:3px}
+#fearbar i{width:7px;height:7px;border-radius:50%;background:#16202e;transition:.4s}
+#fearbar i.on{background:var(--fear);box-shadow:0 0 6px var(--fear)}
+.corner{position:absolute;z-index:9;pointer-events:auto;background:rgba(8,12,18,.6);border:1px solid #16202e;
+  color:var(--dim);width:38px;height:38px;border-radius:10px;font-size:1rem;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(4px)}
+#btn-music{top:calc(env(safe-area-inset-top) + 50px);left:14px}
+#btn-sfx{top:calc(env(safe-area-inset-top) + 96px);left:14px}
+
+#hint{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 78px);left:0;right:0;text-align:center;
+  font-size:.82rem;color:var(--dim);padding:0 24px;text-shadow:0 1px 6px #000;z-index:6;pointer-events:none;line-height:1.7}
+#actionbar{position:absolute;bottom:0;left:0;right:0;z-index:8;padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);
+  display:flex;gap:10px;justify-content:center;background:linear-gradient(0deg,rgba(4,6,10,.9),transparent)}
+
+.btn{font-family:inherit;font-size:.95rem;font-weight:700;padding:13px 22px;border-radius:12px;
+  border:1px solid #243044;background:#0e1626;color:var(--ink);cursor:pointer;transition:.15s}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:linear-gradient(180deg,#15384a,#0e2636);border-color:#2f6f7c}
+.btn-ghost{background:transparent;border-color:#222c3c;color:var(--dim)}
+.btn-fear{background:linear-gradient(180deg,#3a0d18,#260a0e);border-color:#6a1622;color:#e8b8be}
+
+/* پنل */
+.layer{position:absolute;inset:0;z-index:20;background:rgba(2,4,8,.8);display:none;
+  align-items:center;justify-content:center;padding:22px;backdrop-filter:blur(3px)}
+.layer.show{display:flex;animation:fade .3s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.card{background:rgba(10,14,22,.95);border:1px solid #1a2536;border-radius:18px;max-width:440px;width:100%;
+  padding:24px;position:relative;max-height:86vh;overflow:auto}
+.card h3{font-size:1.15rem;color:var(--glow);margin-bottom:12px;font-weight:900}
+.card p{font-size:.95rem;line-height:1.9;color:#b0bacb;margin-bottom:10px}
+.x{position:absolute;top:14px;left:14px;background:none;border:none;color:var(--dim);font-size:1.3rem;cursor:pointer}
+.zoom{font-size:3rem;text-align:center;margin:14px 0;filter:drop-shadow(0 0 12px rgba(127,200,212,.2))}
+.big{font-size:1.4rem;font-weight:900;letter-spacing:3px;color:#fff;text-align:center;direction:ltr;margin:12px 0;text-shadow:0 0 14px rgba(127,200,212,.3)}
+.note{font-size:.8rem;color:var(--dim);text-align:center;line-height:1.8}
+.coop{border:1px dashed #2f6f7c;border-radius:12px;padding:12px;margin:12px 0;background:rgba(21,56,74,.2);
+  font-size:.86rem;color:#9fc4cc;text-align:center;line-height:1.8}
+.coop b{color:#cdeaef}
+.code-in{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.code-in input{width:54px;height:60px;text-align:center;font-size:1.6rem;font-weight:900;background:#06090f;
+  border:1.5px solid #243044;border-radius:10px;color:#fff;font-family:inherit;direction:ltr}
+.code-in input:focus{outline:none;border-color:#2f6f7c;box-shadow:0 0 12px rgba(47,111,124,.4)}
+.fb{text-align:center;font-size:.86rem;min-height:22px;margin-top:6px;color:var(--dim)}
+.fb.bad{color:#d98b94}.fb.good{color:#7fcaa0}
+
+/* سینمایی */
+#cine{position:absolute;inset:0;z-index:40;background:#020407;display:none;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:34px}
+#cine.show{display:flex;animation:cineIn 1.4s}
+@keyframes cineIn{from{opacity:0}to{opacity:1}}
+#cine-big{font-size:1.6rem;font-weight:900;color:#e6ecf5;line-height:2;max-width:520px;text-shadow:0 0 20px rgba(0,0,0,.8)}
+#cine-sub{font-size:1rem;color:var(--dim);margin-top:18px;line-height:2;max-width:480px}
+#cine-go{margin-top:30px}
+
+#flash{position:absolute;inset:0;z-index:50;pointer-events:none;background:#000;opacity:0}
+#flash.hit{animation:hit .5s}
+@keyframes hit{0%{opacity:0}8%{opacity:.92;background:#000}9%{background:#10060a}50%{opacity:.4}100%{opacity:0}}
+#whisper{position:absolute;inset:0;z-index:45;display:none;align-items:center;justify-content:center;pointer-events:none;background:rgba(2,2,5,.5)}
+#whisper.show{display:flex;animation:fade .3s}
+#whisper span{font-size:1.9rem;font-weight:900;color:#5e6a82;letter-spacing:6px;text-shadow:0 0 24px #000;animation:wsh .2s infinite}
+@keyframes wsh{0%,100%{transform:translate(0,0)}25%{transform:translate(-1px,1px)}75%{transform:translate(1px,-1px)}}
+
+/* اکتور ترس */
+#ghost{position:absolute;inset:0;z-index:44;pointer-events:none;display:none;align-items:center;justify-content:center}
+#ghost.show{display:flex}
+#ghost .fig{opacity:0}
+#ghost.show .fig{animation:appar var(--gdur,2.4s) ease-in-out forwards}
+@keyframes appar{0%{opacity:0;transform:scale(1.08) translateY(8px);filter:blur(8px)}30%{opacity:0}
+  55%{opacity:.7;filter:blur(2px)}70%{opacity:.55}100%{opacity:0;transform:scale(1.02) translateY(-4px);filter:blur(10px)}}
+#ghost svg{width:min(46vw,260px);height:auto;filter:drop-shadow(0 0 30px rgba(0,0,0,.9))}
+#ghost.jump{display:flex;z-index:60}
+#ghost.jump .fig{opacity:1;animation:none;width:100%;height:100%;position:absolute;inset:0}
+#ghost.jump svg{width:140%;height:140%;position:absolute;top:-20%;left:-20%;filter:drop-shadow(0 0 60px #000) contrast(1.2);animation:lunge .62s ease-out forwards}
+@keyframes lunge{0%{transform:scale(.4);opacity:0}12%{opacity:1}30%{transform:scale(1.08)}45%{transform:scale(.98)}70%{transform:scale(1.04) translate(4px,-3px)}100%{transform:scale(1);opacity:0}}
+#scene.jolt{animation:jolt .4s}
+@keyframes jolt{0%,100%{transform:translate(0,0)}20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-3px,2px)}80%{transform:translate(2px,-2px)}}
+
+/* صفحات شروع */
+.screen{position:absolute;inset:0;z-index:30;background:var(--bg);display:none;flex-direction:column;
+  align-items:center;justify-content:center;padding:30px;text-align:center;overflow:auto}
+.screen.show{display:flex}
+.screen h1{font-size:1.9rem;font-weight:900;color:#e6ecf5;margin-bottom:8px;letter-spacing:1px}
+.screen .logo{font-size:.8rem;letter-spacing:5px;color:var(--cure);margin-bottom:18px}
+.screen .tag{color:var(--dim);font-size:.92rem;margin-bottom:24px;line-height:1.9;max-width:400px}
+.role-row{display:flex;gap:14px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+.role{background:#0a1018;border:1px solid #1a2432;border-radius:16px;padding:22px 26px;cursor:pointer;transition:.15s;min-width:130px}
+.role:active{transform:scale(.97)}
+.role .ic{font-size:2.1rem}
+.role .nm{font-weight:900;font-size:1.15rem;color:var(--glow);margin-top:8px}
+.role .ds{font-size:.74rem;color:var(--dim);margin-top:4px}
+.seed-in{display:flex;gap:8px;margin-top:18px;width:100%;max-width:320px}
+.seed-in input{flex:1;padding:13px;border-radius:11px;background:#06090f;border:1.5px solid #243044;color:#fff;font-family:inherit;font-size:1rem;text-align:center;letter-spacing:2px}
+.seed-pill{display:inline-block;background:#06090f;border:1px solid #2f6f7c;border-radius:10px;color:#9fd4dc;font-weight:900;font-size:1.3rem;letter-spacing:4px;padding:8px 20px;margin:10px 0}
+.choice-row{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.choice-btn{font-family:inherit;background:linear-gradient(160deg,#101a28,#0a121c);border:1px solid #243044;border-radius:12px;
+  color:var(--ink);padding:14px;cursor:pointer;font-size:.95rem;text-align:right;transition:.15s}
+.choice-btn:active{transform:scale(.98)}
+.choice-btn b{color:var(--glow)}
+.choice-btn .sub{display:block;font-size:.78rem;color:var(--dim);margin-top:3px}
+</style>
+</head>
+<body>
+
+<div id="scene">
+  <div id="svghost" class="fill"></div>
+  <div id="fog" class="fill"></div>
+  <div id="fog2" class="fill"></div>
+  <div id="hotspots" class="fill"></div>
+  <div id="beam" class="fill"></div>
+  <div id="dark" class="fill"></div>
+  <div id="grain" class="fill"></div>
+  <div id="hint"></div>
+</div>
+
+<div id="hud"><span id="who"></span><div id="fearbar"></div></div>
+<button class="corner" id="btn-music" title="آهنگ">♪</button>
+<button class="corner" id="btn-sfx" title="صدا">🔊</button>
+
+<div id="actionbar"></div>
+
+<div class="layer" id="panel"><div class="card">
+  <button class="x" id="panel-x">✕</button>
+  <h3 id="panel-title"></h3><div id="panel-body"></div>
+</div></div>
+
+<div class="layer" id="choice"><div class="card">
+  <h3 id="choice-title"></h3>
+  <p id="choice-text"></p>
+  <div class="choice-row" id="choice-row"></div>
+</div></div>
+
+<div id="cine"><div id="cine-big"></div><div id="cine-sub"></div><div id="cine-go"></div></div>
+<div id="flash"></div>
+<div id="whisper"><span></span></div>
+<div id="ghost"><div class="fig" id="ghost-fig"></div></div>
+
+<!-- شروع -->
+<div class="screen show" id="s-intro">
+  <div class="logo">P C G</div>
+  <h1>Phobia Cure Gaming</h1>
+  <p class="tag">یک بیمار به خوابِ درمانی رفت و <b>بیدار نشد</b>.<br>او اکنون در دنیای ترس‌های خودش گیر افتاده است.<br><br>شما دو نفر از تیمِ نجاتِ PCG هستید. به خوابش وارد می‌شوید تا پیدایش کنید — و بیدارش کنید.<br><br><span style="color:var(--fear)">اما اگر شکست بخورید، شما هم بیدار نخواهید شد.</span></p>
+  <button class="btn btn-primary" id="go-seed">ورود به خواب</button>
+</div>
+
+<div class="screen" id="s-seed">
+  <h1>کدِ همگام‌سازی</h1>
+  <p class="tag">دو نفرتان باید با یک کد وارد یک خواب شوید.<br>یک نفر بسازد و با تماس صوتی به دیگری بگوید.</p>
+  <button class="btn btn-ghost" id="gen">🎲 ساختِ کد</button>
+  <div class="seed-pill" id="seed-show" style="display:none"></div>
+  <div class="seed-in"><input id="seed-input" maxlength="10" placeholder="کد"><button class="btn btn-primary" id="seed-go">ورود</button></div>
+  <div class="fb" id="seed-fb"></div>
+</div>
+
+<div class="screen" id="s-role">
+  <h1>کدام عاملِ نجاتی؟</h1>
+  <p class="tag" id="role-note"></p>
+  <div class="role-row">
+    <div class="role" id="role-a"><div class="ic">🔦</div><div class="nm">دیدبان</div><div class="ds">فضا، تاریکی و حرکت را می‌بیند</div></div>
+    <div class="role" id="role-b"><div class="ic">📡</div><div class="nm">تحلیل‌گر</div><div class="ds">نشانه‌ها، اعداد و پرونده‌ها را می‌خواند</div></div>
+  </div>
+  <p class="tag" style="margin-top:22px;font-size:.78rem">هر دو کنار هم در خواب جلو می‌روید، اما هرکدام بخشی از واقعیت را می‌بینید. بدون حرف‌زدن، هیچ دری باز نمی‌شود.</p>
+</div>
+
+<script>
+/* === ENGINE === */
+const FA='۰۱۲۳۴۵۶۷۸۹';
+const toFa=n=>String(n).replace(/\d/g,d=>FA[d]);
+const norm=s=>String(s||'').trim().replace(/[۰-۹]/g,d=>FA.indexOf(d)).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c-]/g,'');
+const $=id=>document.getElementById(id);
+function hashSeed(str){let h=2166136261>>>0;const s=String(str).trim().toLowerCase();for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function mulberry(a){return function(){a|=0;a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
+function makeR(rnd){return{f:rnd,int:(a,b)=>a+Math.floor(rnd()*(b-a+1)),pick:a=>a[Math.floor(rnd()*a.length)],bool:()=>rnd()<.5,shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;},sample(a,n){return this.shuffle(a).slice(0,n);}};}
+let ctx=null;const AC=()=>ctx||(ctx=new(window.AudioContext||window.webkitAudioContext)());
+let sfxOn=true,musicOn=true;
+const setSfx=v=>sfxOn=v, setMusicOn=v=>{musicOn=v;v?startMusic():stopMusic();}, isMusicOn=()=>musicOn;
+function unlock(){try{const c=AC();if(c.state==='suspended')c.resume();}catch(e){}}
+function tone(f,d=.3,t='sine',v=.14,w=0){if(!sfxOn)return;try{const c=AC(),o=c.createOscillator(),g=c.createGain();o.type=t;o.frequency.value=f;const s=c.currentTime+w;g.gain.setValueAtTime(v,s);g.gain.exponentialRampToValueAtTime(.0001,s+d);o.connect(g);g.connect(c.destination);o.start(s);o.stop(s+d);}catch(e){}}
+function noise(d=.5,v=.08,f=900,t='lowpass'){if(!sfxOn)return;try{const c=AC(),n=Math.floor(c.sampleRate*d),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);const s=c.createBufferSource();s.buffer=b;const fl=c.createBiquadFilter();fl.type=t;fl.frequency.value=f;const g=c.createGain();g.gain.value=v;s.connect(fl);fl.connect(g);g.connect(c.destination);s.start();}catch(e){}}
+const sTap=()=>tone(540,.05,'square',.04), sFound=()=>{tone(740,.12,'triangle',.09);tone(988,.2,'triangle',.08,.1);}, sOk=()=>[523,659,784].forEach((f,i)=>tone(f,.4,'sine',.1,i*.1)), sErr=()=>{tone(150,.22,'sawtooth',.08);tone(110,.28,'sawtooth',.06,.07);}, sWhisper=()=>{noise(1.6,.035,420,'lowpass');tone(70,1.8,'sine',.025);}, sHeart=()=>{tone(52,.16,'sine',.2);tone(46,.2,'sine',.16,.22);}, sStatic=(d=.5)=>noise(d,.07,1800,'highpass');
+function stinger(){if(!sfxOn)return;try{const c=AC(),o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(140,c.currentTime);o.frequency.exponentialRampToValueAtTime(40,c.currentTime+1.1);g.gain.setValueAtTime(.12,c.currentTime);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+1.3);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+1.4);noise(.3,.05,300);}catch(e){}}
+function unease(){if(!sfxOn)return;try{const c=AC(),o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=70;o.frequency.linearRampToValueAtTime(57,c.currentTime+2.4);g.gain.setValueAtTime(.0001,c.currentTime);g.gain.linearRampToValueAtTime(.07,c.currentTime+.7);g.gain.linearRampToValueAtTime(.0001,c.currentTime+2.4);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+2.5);}catch(e){}}
+let music=null;
+function startMusic(){if(music||!musicOn)return;try{const c=AC();const m=c.createGain();m.gain.value=.5;m.connect(c.destination);const g1=c.createGain();g1.gain.value=.06;const o1=c.createOscillator();o1.type='sine';o1.frequency.value=44;const o2=c.createOscillator();o2.type='sine';o2.frequency.value=44.3;o1.connect(g1);o2.connect(g1);g1.connect(m);const g2=c.createGain();g2.gain.value=.026;const o3=c.createOscillator();o3.type='sine';o3.frequency.value=66;const lfo=c.createOscillator();lfo.type='sine';lfo.frequency.value=.05;const lg=c.createGain();lg.gain.value=.02;lfo.connect(lg);lg.connect(g2.gain);o3.connect(g2);g2.connect(m);const hb=c.createGain();hb.gain.value=0;hb.connect(m);const ho=c.createOscillator();ho.type='sine';ho.frequency.value=50;ho.connect(hb);ho.start();music={nodes:[o1,o2,o3,lfo,ho],master:m,hb};const beat=()=>{if(!music)return;const t=c.currentTime;hb.gain.setValueAtTime(.05,t);hb.gain.exponentialRampToValueAtTime(.001,t+.18);hb.gain.setValueAtTime(.04,t+.34);hb.gain.exponentialRampToValueAtTime(.001,t+.5);};music.timer=setInterval(beat,2400);[o1,o2,o3,lfo].forEach(o=>o.start());}catch(e){}}
+function stopMusic(){if(!music)return;try{clearInterval(music.timer);music.master.gain.linearRampToValueAtTime(.0001,AC().currentTime+.8);const o=music;music=null;setTimeout(()=>o.nodes.forEach(n=>{try{n.stop();}catch(e){}}),900);}catch(e){}}
+function musicSwell(){if(!music)return;try{const t=AC().currentTime,g=music.master.gain;g.cancelScheduledValues(t);g.setValueAtTime(.5,t);g.linearRampToValueAtTime(1,t+.5);g.linearRampToValueAtTime(.5,t+3.5);}catch(e){}}
+let amb=null,ambKind=null;
+function setAmbient(kind){if(kind===ambKind)return;stopAmbient();ambKind=kind;if(!kind)return;try{const c=AC();const m=c.createGain();m.gain.value=.4;m.connect(c.destination);const nodes=[];
+  if(kind==='wind'){const n=c.sampleRate*4,b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;const s=c.createBufferSource();s.buffer=b;s.loop=true;const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=320;const g=c.createGain();g.gain.value=.035;s.connect(f);f.connect(g);g.connect(m);s.start();nodes.push(s);}
+  else if(kind==='hum'){const o=c.createOscillator();o.type='sawtooth';o.frequency.value=60;const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=180;const g=c.createGain();g.gain.value=.012;o.connect(f);f.connect(g);g.connect(m);o.start();nodes.push(o);}
+  else if(kind==='drip'){const o=c.createOscillator();o.type='sine';o.frequency.value=48;const g=c.createGain();g.gain.value=.013;o.connect(g);g.connect(m);o.start();nodes.push(o);const drip=()=>{if(ambKind!=='drip')return;if(sfxOn){tone(900,.04,'sine',.05);tone(520,.16,'sine',.03,.03);}setTimeout(drip,1800+Math.random()*4000);};setTimeout(drip,1500);}
+  amb={nodes,master:m};}catch(e){}}
+function stopAmbient(){if(!amb)return;try{amb.nodes.forEach(n=>{try{n.stop();}catch(e){}});}catch(e){}amb=null;ambKind=null;}
+const FIG_SVG=`<svg viewBox="0 0 120 220" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="gg" cx="50%" cy="30%" r="70%"><stop offset="0%" stop-color="#2a2f38"/><stop offset="70%" stop-color="#141820"/><stop offset="100%" stop-color="#0a0c10"/></radialGradient></defs><ellipse cx="60" cy="40" rx="26" ry="32" fill="url(#gg)"/><path d="M34 64 Q60 54 86 64 L94 200 Q60 212 26 200 Z" fill="url(#gg)"/><ellipse cx="50" cy="36" rx="4" ry="7" fill="#05070a"/><ellipse cx="71" cy="36" rx="4" ry="7" fill="#05070a"/></svg>`;
+const FACE_SVG=`<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="fc" cx="50%" cy="42%" r="60%"><stop offset="0%" stop-color="#c8bcae"/><stop offset="55%" stop-color="#857a6c"/><stop offset="85%" stop-color="#2a2620"/><stop offset="100%" stop-color="#0a0908"/></radialGradient><radialGradient id="ey" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#0a0608"/><stop offset="60%" stop-color="#000"/><stop offset="100%" stop-color="#1a0c10"/></radialGradient></defs><rect width="400" height="400" fill="#050405"/><ellipse cx="200" cy="210" rx="135" ry="180" fill="url(#fc)"/><path d="M120 110 Q150 80 200 78 Q250 80 280 110 Q255 96 200 94 Q145 96 120 110Z" fill="#1a1510" opacity=".8"/><ellipse cx="150" cy="180" rx="34" ry="46" fill="url(#ey)"/><ellipse cx="250" cy="180" rx="34" ry="46" fill="url(#ey)"/><path d="M196 200 L204 200 L210 250 L190 250 Z" fill="#5a4d42" opacity=".6"/><ellipse cx="200" cy="300" rx="40" ry="58" fill="#0a0608"/><path d="M168 285 Q200 270 232 285 Q224 330 200 348 Q176 330 168 285Z" fill="#000"/></svg>`;
+function apparition(dur=2.2){const g=$('ghost');g.style.setProperty('--gdur',dur+'s');$('ghost-fig').innerHTML=FIG_SVG;g.classList.remove('jump');g.classList.remove('show');void g.offsetWidth;g.classList.add('show');setTimeout(()=>g.classList.remove('show'),dur*1000+100);}
+function flash(){const f=$('flash');f.className='';void f.offsetWidth;f.className='hit';}
+function whisper(t){const o=$('whisper');o.querySelector('span').textContent=t||'برنگرد';o.classList.add('show');sWhisper();setTimeout(()=>o.classList.remove('show'),1700);}
+function jumpScare(){const g=$('ghost');g.classList.remove('show');$('ghost-fig').innerHTML=FACE_SVG;g.classList.add('jump');void g.offsetWidth;$('scene').classList.add('jolt');stinger();flash();if(navigator.vibrate)try{navigator.vibrate([0,90,40,120]);}catch(e){}const wm=musicOn;if(wm)stopMusic();setTimeout(()=>{g.classList.remove('jump');$('scene').classList.remove('jolt');},620);setTimeout(()=>{if(wm&&musicOn)startMusic();},1700);}
+/* === SCENES === */
+/* صحنه‌های SVG هر اتاقِ فوبیا */
+const DEFS=`<defs>
+  <linearGradient id="wL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161620"/><stop offset="1" stop-color="#08080e"/></linearGradient>
+  <linearGradient id="wR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121219"/><stop offset="1" stop-color="#06060c"/></linearGradient>
+  <linearGradient id="flr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0b12"/><stop offset="1" stop-color="#13131b"/></linearGradient>
+  <linearGradient id="cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050507"/><stop offset="1" stop-color="#0e0e17"/></linearGradient>
+  <radialGradient id="gl" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#1c3346" stop-opacity=".5"/><stop offset="1" stop-color="#04060a" stop-opacity="0"/></radialGradient>
+  <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a2230"/><stop offset="1" stop-color="#020a12"/></linearGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1424"/><stop offset="1" stop-color="#05080f"/></linearGradient>
+</defs>`;
+
+// لابیِ خواب: راهروی سفیدِ کلینیکی که به تاریکی می‌رود
+function svgLobby(){return `<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">${DEFS}
+  <rect width="1000" height="1000" fill="#0a0c12"/>
+  <polygon points="0,0 1000,0 640,380 360,380" fill="url(#cl)"/>
+  <polygon points="0,1000 1000,1000 640,560 360,560" fill="#0e1018"/>
+  <polygon points="0,0 360,380 360,560 0,1000" fill="#10131c"/>
+  <polygon points="1000,0 640,380 640,560 1000,1000" fill="#0d1018"/>
+  <rect x="360" y="380" width="280" height="180" fill="#0a0e16"/>
+  <ellipse cx="500" cy="470" rx="150" ry="110" fill="url(#gl)"/>
+  <g stroke="#1a2230" stroke-width="2" opacity=".4"><line x1="360" y1="560" x2="0" y2="1000"/><line x1="640" y1="560" x2="1000" y2="1000"/><line x1="420" y1="640" x2="200" y2="1000"/><line x1="580" y1="640" x2="800" y2="1000"/></g>
+  <!-- تخت‌های خوابِ درمانی دو طرف -->
+  <rect x="120" y="430" width="150" height="60" rx="8" fill="#141822" opacity=".7"/>
+  <rect x="730" y="430" width="150" height="60" rx="8" fill="#141822" opacity=".7"/>
+  <g fill="#0c2a38" opacity=".3"><rect x="455" y="400" width="90" height="120" rx="4"/></g>
+</svg>`;}
+
+// کلاستروفوبیا: دیوارهای نزدیک‌شونده، دالانِ تنگ
+function svgClaustro(squeeze=0){const off=squeeze*90;return `<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">${DEFS}
+  <rect width="1000" height="1000" fill="#070608"/>
+  <polygon points="${250+off},0 ${750-off},0 ${600-off/2},500 ${400+off/2},500" fill="#0e0c12"/>
+  <polygon points="${250+off},1000 ${750-off},1000 ${600-off/2},520 ${400+off/2},520" fill="#0a090e"/>
+  <polygon points="0,0 ${250+off},0 ${400+off/2},500 ${400+off/2},520 ${250+off},1000 0,1000" fill="url(#wL)"/>
+  <polygon points="1000,0 ${750-off},0 ${600-off/2},500 ${600-off/2},520 ${750-off},1000 1000,1000" fill="url(#wR)"/>
+  <rect x="${440+off/2}" y="480" width="${120-off}" height="60" fill="#05060a"/>
+  <g fill="#000" opacity=".3"><ellipse cx="${200+off}" cy="500" rx="60" ry="200"/><ellipse cx="${800-off}" cy="500" rx="60" ry="200"/></g>
+  <!-- خراش روی دیوار -->
+  <g stroke="#1a1410" stroke-width="2" opacity=".4"><line x1="${280+off}" y1="400" x2="${300+off}" y2="520"/><line x1="${292+off}" y1="400" x2="${312+off}" y2="520"/></g>
+</svg>`;}
+
+// نیکتوفوبیا: اتاقِ سیاهِ مطلق با چیزهایی که فقط با نور پیدا می‌شوند
+function svgDark(){return `<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">${DEFS}
+  <rect width="1000" height="1000" fill="#040405"/>
+  <rect width="1000" height="1000" fill="url(#gl)" opacity=".25"/>
+  <rect x="0" y="560" width="1000" height="440" fill="#070709"/>
+  <!-- اشیای مبهم در تاریکی -->
+  <rect x="180" y="380" width="120" height="180" rx="4" fill="#0c0c12"/>
+  <rect x="700" y="340" width="140" height="220" rx="4" fill="#0a0a10"/>
+  <circle cx="500" cy="300" r="50" fill="#0b0b11"/>
+  <g fill="#000" opacity=".4"><ellipse cx="120" cy="500" rx="90" ry="280"/><ellipse cx="880" cy="500" rx="90" ry="280"/></g>
+</svg>`;}
+
+// آکروفوبیا: لبه‌ی پشت‌بام/پرتگاه، شهرِ دور پایین
+function svgAcro(){return `<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">${DEFS}
+  <rect width="1000" height="1000" fill="url(#sky)"/>
+  <!-- ساختمان‌های دورِ پایین -->
+  <g fill="#0a0e18" opacity=".7"><rect x="60" y="600" width="80" height="400"/><rect x="180" y="660" width="60" height="340"/><rect x="800" y="620" width="90" height="380"/><rect x="900" y="680" width="70" height="320"/></g>
+  <g fill="#0c1220" opacity=".5"><rect x="300" y="720" width="50" height="280"/><rect x="640" y="700" width="55" height="300"/></g>
+  <!-- لبه‌ی بام که ایستاده‌ای -->
+  <polygon points="0,820 1000,820 1000,1000 0,1000" fill="#0e0e14"/>
+  <polygon points="0,820 1000,820 920,860 80,860" fill="#16161e"/>
+  <!-- خلأِ پایین -->
+  <rect x="380" y="820" width="240" height="10" fill="#000"/>
+  <g fill="#1a2440" opacity=".2"><circle cx="150" cy="200" r="2"/><circle cx="400" cy="120" r="2"/><circle cx="780" cy="180" r="2"/></g>
+</svg>`;}
+
+// تالاسوفوبیا: زیرِ آبِ تاریک، عمقِ بی‌انتها
+function svgWater(){return `<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">${DEFS}
+  <rect width="1000" height="1000" fill="url(#water)"/>
+  <rect width="1000" height="1000" fill="#020a12" opacity=".4"/>
+  <!-- نورِ کم‌رمقِ سطح بالا -->
+  <ellipse cx="500" cy="60" rx="400" ry="80" fill="#1c4a5a" opacity=".25"/>
+  <g stroke="#0c3040" stroke-width="2" opacity=".3" fill="none"><path d="M200 0 Q220 300 180 600"/><path d="M820 0 Q800 280 840 580"/></g>
+  <!-- عمقِ سیاهِ پایین -->
+  <ellipse cx="500" cy="1000" rx="600" ry="300" fill="#000"/>
+  <!-- ذرات معلق -->
+  <g fill="#2a5a6a" opacity=".25"><circle cx="300" cy="400" r="3"/><circle cx="600" cy="500" r="2"/><circle cx="450" cy="650" r="3"/><circle cx="700" cy="350" r="2"/></g>
+  <!-- چیزی بزرگ و مبهم در عمق -->
+  <ellipse cx="500" cy="820" rx="180" ry="90" fill="#04141c" opacity=".6"/>
+</svg>`;}
+
+// خاطره‌ی اصلی: اتاقِ کودکیِ ساده، گرم ولی غمگین
+function svgMemory(){return `<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">${DEFS}
+  <rect width="1000" height="1000" fill="#0e0c10"/>
+  <polygon points="0,1000 1000,1000 800,640 200,640" fill="#14110f"/>
+  <polygon points="0,0 200,640 0,1000" fill="#120f12"/>
+  <polygon points="1000,0 800,640 1000,1000" fill="#0e0c10"/>
+  <rect x="200" y="160" width="600" height="480" fill="#0b0910"/>
+  <!-- پنجره با نورِ غمگین -->
+  <rect x="600" y="220" width="150" height="170" fill="#1a2436" stroke="#2a3850" stroke-width="3"/>
+  <line x1="675" y1="220" x2="675" y2="390" stroke="#2a3850" stroke-width="2"/>
+  <line x1="600" y1="305" x2="750" y2="305" stroke="#2a3850" stroke-width="2"/>
+  <rect x="600" y="220" width="150" height="170" fill="#3a5278" opacity=".15"/>
+  <!-- تختِ کودک -->
+  <rect x="250" y="500" width="280" height="120" rx="6" fill="#1a1410"/>
+  <rect x="250" y="476" width="280" height="40" rx="8" fill="#241a14"/>
+  <!-- درِ کمد (جایی که ترس شروع شد) -->
+  <rect x="780" y="430" width="120" height="210" rx="4" fill="#0a0806" stroke="#1a1410" stroke-width="3"/>
+  <rect x="785" y="435" width="55" height="200" fill="#06050a"/>
+  <g fill="#000" opacity=".3"><ellipse cx="120" cy="540" rx="80" ry="200"/></g>
+</svg>`;}
+
+const SCENES={lobby:svgLobby,claustro:svgClaustro,dark:svgDark,acro:svgAcro,water:svgWater,memory:svgMemory};
+/* === CONTENT === */
+// نامِ بیمار و فوبیاها از روی کد ساخته می‌شوند
+const PATIENTS=['نیما','سارا','کیان','رها','بهار','آرین'];
+const SYMBOLS=['◐','◑','✚','❖','✦','❂','⟁','◈','♆','⌖'];
+
+function genWorld(seedStr){
+  const R=makeR(mulberry(hashSeed(seedStr)));const W={};
+  W.patient=R.pick(PATIENTS);
+
+  /* اتاق ۱ — کلاستروفوبیا: دیوارها نزدیک می‌شوند. باید "کُدِ تهویه" را زد.
+     دیدبان عددهای حک‌شده روی لوله را می‌بیند، تحلیل‌گر ترتیب درست را از پلاک می‌خواند. */
+  W.ventDigits=[R.int(1,9),R.int(1,9),R.int(1,9)];
+  W.ventOrder=R.shuffle([0,1,2]);
+  W.ventCode=W.ventOrder.map(i=>W.ventDigits[i]).join('');
+
+  /* اتاق ۲ — نیکتوفوبیا: تاریکی مطلق. سه شیء نورانی پنهان؛ باید به ترتیبِ درست
+     لمسشان کرد. دیدبان جای اشیا را با نور پیدا می‌کند، تحلیل‌گر ترتیب را از روی صدا می‌داند. */
+  W.darkObjects=R.shuffle(['ساعت','عروسک','قاب‌عکس']);
+  W.darkOrder=R.shuffle([0,1,2]);
+
+  /* اتاق ۳ — آکروفوبیا: پل/تخته‌های لرزان روی پرتگاه. فقط تخته‌های امن را باید رفت.
+     تحلیل‌گر نقشه‌ی تخته‌های امن را دارد، دیدبان می‌بیند کدام تخته کجاست. */
+  W.planksSafe=R.sample([1,2,3,4,5,6],3).sort((a,b)=>a-b); // شماره‌ی تخته‌های امن
+
+  /* اتاق ۴ — تالاسوفوبیا: زیر آب، اکسیژن رو به اتمام. باید درِ خروج را پیدا کرد.
+     چهار سمت؛ فقط یکی درست. دیدبان جریانِ حباب را می‌بیند، تحلیل‌گر جهت‌نما را می‌خواند. */
+  W.exitDir=R.pick(['شمال','جنوب','شرق','غرب']);
+  W.bubbleHint={'شمال':'بالا','جنوب':'پایین','شرق':'راست','غرب':'چپ'}[W.exitDir];
+
+  /* خاطره‌ی اصلی — کلید: نامِ کسی که بیمار را در کمد حبس کرد (ریشه‌ی همه‌ی فوبیاها).
+     از تکه‌هایی که در هر اتاق پیدا می‌شود ساخته می‌شود. */
+  W.coreName=R.pick(['خواهرم','پدرم','معلمم','هیچ‌کس']);
+  W.coreYear=toFa(R.int(6,11)); // چند سالش بوده
+  // کدِ نهاییِ بیدارباش: سال + رمزِ تهویه
+  W.wakeCode=W.coreYear+toFa(W.ventCode);
+
+  // نمادهای پراکنده برای حسِ رمزآلودگی
+  W.glyphs=R.sample(SYMBOLS,4);
+  return W;
+}
+const ORD=['','اول','دوم','سوم','چهارم','پنجم','ششم'];
+/* === GAME === */
+const S={seed:null,me:null,W:null,room:0,fear:14,seen:{},solved:{},frags:[],ending:null};
+const isWatch=()=>S.me==='دیدبان';   // 🔦 فضا/تاریکی/حرکت
+const other=()=>isWatch()?'تحلیل‌گر':'دیدبان';
+
+/* ---------- ابزار صحنه ---------- */
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));if(id)$(id).classList.add('show');window.scrollTo(0,0);}
+function paint(scene,amb,arg){$('svghost').innerHTML=(SCENES[scene]||SCENES.lobby)(arg);setAmbient(amb||'hum');}
+function setFear(v){S.fear=Math.max(0,Math.min(100,v));const d=$('fearbar');if(d.children.length!==10){d.innerHTML='';for(let i=0;i<10;i++)d.appendChild(document.createElement('i'));}const lit=Math.round(S.fear/10);[...d.children].forEach((x,i)=>x.classList.toggle('on',i<lit));document.body.classList.toggle('tense',S.fear>=55);document.body.classList.toggle('panic',S.fear>=80);if(S.fear>=100)lose();}
+function addFear(n){setFear(S.fear+n);}
+function calm(n){setFear(S.fear-n);}
+function hint(t){$('hint').textContent=t||'';}
+function locked(what){return `<div class="zoom" style="opacity:.4">🚫</div><p style="text-align:center">این بخش را تو نمی‌بینی.</p><div class="coop">${what} دستِ <b>${other()}</b> است.<br>از پشتِ تماس بپرس و با هم پیش بروید.</div>`;}
+
+let flBound=false;
+function bindFlash(){if(flBound)return;flBound=true;const sc=$('scene'),dark=$('dark'),beam=$('beam');
+  const move=e=>{const p=e.touches?e.touches[0]:e;[dark,beam].forEach(el=>{el.style.setProperty('--lx',p.clientX+'px');el.style.setProperty('--ly',p.clientY+'px');});
+    document.querySelectorAll('.hot').forEach(h=>{const r=h.getBoundingClientRect();if(Math.hypot(r.left+r.width/2-p.clientX,r.top+r.height/2-p.clientY)<150)h.classList.add('seen');});};
+  sc.addEventListener('pointermove',move);sc.addEventListener('touchmove',move,{passive:true});}
+function clearHots(){$('hotspots').innerHTML='';}
+function addHot(id,x,y,onTap){const b=document.createElement('button');b.className='hot'+(S.seen[id]?' seen':'')+(S.solved[id]?' done':'');b.style.left=x;b.style.top=y;b.onclick=()=>{sTap();onTap();};$('hotspots').appendChild(b);}
+function actions(list){const bar=$('actionbar');bar.innerHTML='';list.forEach(a=>{const b=document.createElement('button');b.className='btn '+(a.cls||'btn-ghost');b.textContent=a.label;b.onclick=()=>{sTap();a.fn();};bar.appendChild(b);});}
+function panel(t,h){$('panel-title').innerHTML=t;$('panel-body').innerHTML=h;$('panel').classList.add('show');}
+function closePanel(){$('panel').classList.remove('show');}
+function choice(t,txt,opts){$('choice-title').textContent=t;$('choice-text').innerHTML=txt;const row=$('choice-row');row.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.className='choice-btn';b.innerHTML=`<b>${o.label}</b>${o.sub?`<span class="sub">${o.sub}</span>`:''}`;b.onclick=()=>{$('choice').classList.remove('show');o.fn();};row.appendChild(b);});$('choice').classList.add('show');}
+function cine(big,sub,btn){return new Promise(res=>{$('cine-big').innerHTML=big||'';$('cine-sub').innerHTML=sub||'';const go=$('cine-go');go.innerHTML='';$('cine').classList.add('show');stinger();const fin=()=>{$('cine').classList.remove('show');res();};if(btn){const b=document.createElement('button');b.className='btn btn-ghost';b.textContent=btn;b.onclick=()=>{sTap();fin();};go.appendChild(b);}else setTimeout(fin,3200);});}
+function fadeTo(fn){const sc=$('scene');sc.classList.add('fading');setTimeout(()=>{fn();sc.classList.remove('fading');},850);}
+function scare(o={}){if(o.jump){jumpScare();addFear(o.fear||16);return;}const sc=$('scene');sc.classList.remove('jolt');void sc.offsetWidth;sc.classList.add('jolt');setTimeout(()=>sc.classList.remove('jolt'),420);stinger();if(o.fig!==false)apparition(o.dur||2.1);if(o.flash)flash();musicSwell();addFear(o.fear||10);}
+function fragFound(text){if(S.frags.includes(text))return;S.frags.push(text);sFound();}
+
+const $hud=()=>$('who');
+function setWho(){$('who').textContent=(isWatch()?'🔦 ':'📡 ')+'تو: '+S.me;}
+
+/* ============ شروع ============ */
+async function startGame(){
+  show(null);setWho();setFear(14);bindFlash();startMusic();
+  await cine('در حالِ همگام‌سازی با خوابِ '+S.W.patient+'...','<span style="color:var(--cure)">PCG • ورود به لایه‌ی رؤیا</span>');
+  await cine('شما دو نفر، داخلِ خوابِ او هستید.',
+    'هر دو کنارِ هم‌اید، اما خواب برای هرکدامتان چیزِ متفاوتی نشان می‌دهد.<br>'+(isWatch()?'تو فضا، تاریکی و حرکت را می‌بینی.':'تو نشانه‌ها، اعداد و پرونده‌ها را می‌خوانی.')+'<br><br>'+S.W.patient+' جایی در عمقِ این ترس‌هاست. پیدایش کنید.',' شروع ');
+  roomLobby();
+}
+
+/* ============ لابی: انتخاب مسیر ============ */
+function roomLobby(){
+  fadeTo(()=>{
+    paint('lobby','hum');clearHots();hint('چهار درِ ترس پیشِ روی توست — از هرکدام شروع کنید');
+    // چهار اتاق فوبیا + درِ خاطره (که بعد از حل هر چهار باز می‌شود)
+    addHot('lb-claustro','24%','46%',()=>roomGate('کلاستروفوبیا — ترس از فضای بسته','claustro',roomClaustro));
+    addHot('lb-dark','42%','44%',()=>roomGate('نیکتوفوبیا — ترس از تاریکی','dark',roomDark));
+    addHot('lb-acro','58%','44%',()=>roomGate('آکروفوبیا — ترس از بلندی','acro',roomAcro));
+    addHot('lb-water','76%','46%',()=>roomGate('تالاسوفوبیا — ترس از اعماق','water',roomWater));
+    addHot('lb-core','50%','30%',()=>{
+      const done=['claustro','dark','acro','water'].filter(k=>S.solved['room-'+k]).length;
+      if(done<4){panel('درِ مرکزی','<div class="zoom">🚪</div><p>دری که نور از پشتش نمی‌آید. قفل است — انگار تا وقتی همه‌ی ترس‌ها آرام نشوند، باز نمی‌شود.</p><p class="note">'+toFa(done)+' از ۴ ترس آرام شده.</p>');return;}
+      panel('درِ مرکزی','<div class="zoom">🚪</div><p>حالا که هر چهار ترس آرام شده، در باز است. پشتش... خودِ خاطره است.</p>');
+      actions([{label:'ورود به خاطره',cls:'btn-primary',fn:()=>{closePanel();fadeTo(roomMemory);}},{label:'هنوز نه',fn:closePanel}]);
+    });
+    actions([]);
+    updateLobbyMarks();
+  });
+}
+function updateLobbyMarks(){['claustro','dark','acro','water'].forEach(k=>{const el=[...document.querySelectorAll('.hot')].find(h=>h.onclick&&0);});}
+function roomGate(title,scene,fn){
+  panel(title,`<p>${{
+    'کلاستروفوبیا — ترس از فضای بسته':'دالانی که دیوارهایش دارند به هم نزدیک می‌شوند.',
+    'نیکتوفوبیا — ترس از تاریکی':'اتاقی در سیاهیِ مطلق. چیزی آن‌جا هست.',
+    'آکروفوبیا — ترس از بلندی':'لبه‌ی بامی بلند، با پلی لرزان روی پرتگاه.',
+    'تالاسوفوبیا — ترس از اعماق':'زیرِ آبِ تاریک، و اکسیژنی که تمام می‌شود.'
+  }[title]}</p>${S.solved['room-'+scene]?'<p class="note" style="color:#7fcaa0">این ترس آرام شده است.</p>':''}`);
+  if(S.solved['room-'+scene]){actions([{label:'بستن',fn:closePanel}]);return;}
+  actions([{label:'ورود',cls:'btn-primary',fn:()=>{closePanel();fadeTo(fn);}},{label:'بازگشت',fn:closePanel}]);
+}
+
+/* ============ اتاق ۱: کلاستروفوبیا ============ */
+let squeezeT=null,squeeze=0;
+function roomClaustro(){
+  paint('claustro','hum',0);squeeze=0;clearHots();
+  hint('دیوارها نزدیک می‌شوند — کدِ تهویه را با هم بزنید تا متوقف شوند');
+  // دیوارها به‌مرور نزدیک می‌شوند (فشار روانی + زمان)
+  clearInterval(squeezeT);
+  squeezeT=setInterval(()=>{if(S.solved['room-claustro']){clearInterval(squeezeT);return;}
+    squeeze=Math.min(1,squeeze+.08);paint('claustro','hum',squeeze);addFear(2);
+    if(squeeze>=1){clearInterval(squeezeT);if(!S.solved['room-claustro'])roomFail('دیوارها به هم رسیدند...');}},2600);
+  const W=S.W;
+  addHot('cl-pipe','50%','42%',()=>{
+    if(isWatch()){
+      panel('لوله‌ی تهویه (آنچه می‌بینی)',`<p>روی لوله‌ی فلزی، سه عدد حک شده — اما ترتیبشان معلوم نیست:</p>
+        <p class="big">${W.ventDigits.map(toFa).join('   ')}</p>
+        <div class="coop">🔦 تو ارقام را می‌بینی (به ترتیبِ روی لوله: چپ، وسط، راست).<br>📡 تحلیل‌گر ترتیبِ درست را از پلاک می‌خواند.</div>`);
+    }else{
+      const seq=W.ventOrder.map(i=>['چپ','وسط','راست'][i]);
+      panel('پلاکِ تهویه (آنچه می‌خوانی)',`<p>روی پلاکِ کنارِ دریچه نوشته:</p>
+        <p class="note">«ترتیبِ بازکردن: ${seq.join(' ← ')}»</p>
+        <div class="coop">📡 تو ترتیب را داری.<br>🔦 دیدبان عددِ هر موضع را می‌بیند. کنارِ هم بگذارید.</div>`);
+    }
+  });
+  addHot('cl-panel','50%','64%',()=>{
+    panel('صفحه‌ی تهویه','<div class="zoom">🔢</div><p>سه رقم می‌خواهد. با هم بسازیدش.</p><div class="code-in" dir="ltr"><input id="cl-in" inputmode="numeric" maxlength="3" style="width:150px;letter-spacing:12px" placeholder="•••"></div><div class="fb" id="cl-fb"></div>');
+    actions([{label:'تأیید',cls:'btn-primary',fn:tryVent},{label:'بستن',fn:closePanel}]);
+    setTimeout(()=>$('cl-in')&&$('cl-in').focus(),100);
+  });
+  actions([{label:'→ عقب‌نشینی به لابی',fn:()=>{clearInterval(squeezeT);fadeTo(roomLobby);}}]);
+}
+function tryVent(){const W=S.W;const v=norm($('cl-in')?$('cl-in').value:'');
+  if(v===norm(W.ventCode)){sOk();clearInterval(squeezeT);S.solved['room-claustro']=1;
+    fragFound('یک تکه خاطره: صدای بسته‌شدنِ دری فلزی.');
+    $('cl-fb').textContent='✓ تهویه روشن شد! دیوارها ایستادند.';$('cl-fb').className='fb good';
+    setTimeout(()=>{closePanel();calm(8);roomClear('فضا باز شد. نفس بکش.','کدِ تهویه: نیمی از ریشه‌ی این ترس، در آن صدای فلزی بود.');},900);
+  }else{sErr();addFear(6);const fb=$('cl-fb');if(fb){fb.textContent='✗ غلط بود. دیوارها همچنان می‌آیند.';fb.className='fb bad';}}
+}
+
+/* ============ اتاق ۲: نیکتوفوبیا ============ */
+let darkSeq=[];
+function roomDark(){
+  paint('dark','wind');clearHots();darkSeq=[];
+  hint(isWatch()?'با نور بگرد — سه شیء در تاریکی هست':'منتظرِ دیدبان باش و ترتیب را بگو');
+  const W=S.W;
+  // سه شیء؛ باید به ترتیبِ darkOrder لمس شوند
+  const pos=[['28%','46%'],['52%','34%'],['74%','48%']];
+  W.darkObjects.forEach((obj,i)=>{
+    addHot('dk-'+i,pos[i][0],pos[i][1],()=>{
+      if(isWatch()){
+        // دیدبان شیء را می‌بیند و می‌تواند لمس کند
+        tapDark(i,obj);
+      }else{
+        panel('چیزی در تاریکی',locked('دیدنِ اشیا در تاریکی'));
+      }
+    });
+  });
+  // تحلیل‌گر: ترتیب صوتی
+  addHot('dk-note','50%','64%',()=>{
+    if(isWatch()){panel('زمزمه‌ای در تاریکی',locked('خواندنِ ترتیب از زمزمه'));return;}
+    const seq=W.darkOrder.map(i=>W.darkObjects[i]);
+    panel('زمزمه‌ای منظم','<p>در تاریکی، صدایی اسم‌ها را به ترتیب زمزمه می‌کند:</p><p class="note">«'+seq.join(' ... ')+' ...»</p><div class="coop">📡 تو ترتیب را شنیدی.<br>🔦 دیدبان اشیا را با نور لمس می‌کند. ترتیب را به او بگو.</div>');
+    if(!S.seen['dk-note']){S.seen['dk-note']=1;unease();addFear(4);}
+  });
+  actions([{label:'→ بازگشت به لابی',fn:()=>fadeTo(roomLobby)}]);
+}
+function tapDark(i,obj){
+  const W=S.W;darkSeq.push(i);sTap();
+  const need=W.darkOrder[darkSeq.length-1];
+  if(i!==need){sErr();addFear(7);darkSeq=[];
+    panel('اشتباه','<p>تا دستت به «'+obj+'» خورد، چیزی در تاریکی نفس کشید. از اول.</p>');
+    if(Math.random()<.5)scare({fear:6,dur:1.6});return;}
+  if(darkSeq.length===3){sOk();S.solved['room-dark']=1;
+    fragFound('یک تکه خاطره: تاریکیِ یک فضای کوچک، و نوری که از لای در می‌آمد.');
+    calm(8);roomClear('چراغ روشن شد.','سه شیء، سه نشانه از همان اتاقِ تاریکِ کودکی.');
+  }else panel('درست','<p>«'+obj+'». ادامه بده — شیءِ بعدی.</p>');
+}
+
+/* ============ اتاق ۳: آکروفوبیا ============ */
+let plankPos=0;
+function roomAcro(){
+  paint('acro','wind');clearHots();plankPos=0;
+  hint('پلِ تخته‌ای روی پرتگاه — فقط تخته‌های امن را قدم بزنید');
+  const W=S.W;
+  addHot('ac-map','30%','40%',()=>{
+    if(isWatch()){panel('نقشه‌ی پل',locked('خواندنِ نقشه‌ی تخته‌های امن'));return;}
+    panel('نقشه‌ی تخته‌ها (دستِ تو)','<p>روی کاغذی کهنه، شماره‌ی تخته‌های امن علامت خورده:</p><p class="big">'+W.planksSafe.map(toFa).join(' ، ')+'</p><div class="coop">📡 تو می‌دانی کدام تخته‌ها امن‌اند.<br>🔦 دیدبان تخته‌ها را می‌بیند و قدم می‌گذارد. بگو کدام‌ها.</div>');
+  });
+  addHot('ac-bridge','55%','60%',()=>{
+    if(!isWatch()){panel('پل',locked('دیدن و عبور از تخته‌ها'));return;}
+    crossBridge();
+  });
+  actions([{label:'→ بازگشت به لابی',fn:()=>fadeTo(roomLobby)}]);
+}
+function crossBridge(){
+  const W=S.W;
+  const html=`<p>شش تخته پیشِ روی توست (۱ تا ۶). فقط روی تخته‌های امن قدم بگذار — تحلیل‌گر می‌داند کدام‌ها.</p>
+    <div class="code-in" style="flex-wrap:wrap;gap:8px">${[1,2,3,4,5,6].map(n=>`<button class="btn plank-b" data-p="${n}" style="width:52px;height:52px;padding:0">${toFa(n)}</button>`).join('')}</div>
+    <div class="fb" id="ac-fb">قدمِ بعدی: تخته‌ی امن را بزن</div>`;
+  panel('عبور از پل',html);
+  document.querySelectorAll('.plank-b').forEach(b=>{
+    b.onclick=()=>{const n=+b.dataset.p;sTap();
+      if(W.planksSafe.includes(n)){b.style.opacity=.4;b.disabled=true;plankPos++;sFound();
+        if(plankPos>=W.planksSafe.length){sOk();S.solved['room-acro']=1;
+          fragFound('یک تکه خاطره: ایستادن روی لبه‌ای بلند، و دستی که رها کرد.');
+          setTimeout(()=>{closePanel();calm(8);roomClear('به آن‌طرف رسیدی.','هر تخته‌ی امن، یک قدم دورتر از آن سقوط.');},700);
+        }else $('ac-fb').textContent='✓ تخته‌ی امن. ادامه بده ('+toFa(plankPos)+' از '+toFa(W.planksSafe.length)+')';
+      }else{sErr();addFear(10);plankPos=0;
+        document.querySelectorAll('.plank-b').forEach(x=>{x.style.opacity=1;x.disabled=false;});
+        $('ac-fb').textContent='✗ تخته شکست! نزدیک بود بیفتی. از اول.';$('ac-fb').className='fb bad';
+        if(isWatch())scare({fear:4,dur:1.4});}
+    };
+  });
+}
+
+/* ============ اتاق ۴: تالاسوفوبیا ============ */
+let oxT=null,oxygen=100;
+function roomWater(){
+  paint('water','drip');clearHots();oxygen=100;
+  hint('زیرِ آبی و اکسیژن کم می‌شود — درِ خروج را پیدا کنید');
+  clearInterval(oxT);
+  oxT=setInterval(()=>{if(S.solved['room-water']){clearInterval(oxT);return;}
+    oxygen-=6;addFear(2);if(oxygen<=0){clearInterval(oxT);roomFail('اکسیژن تمام شد...');}
+    const h=$('hint');if(h)h.textContent='اکسیژن: '+toFa(Math.max(0,oxygen))+'٪ — درِ خروج کدام سمت است؟';},2200);
+  const W=S.W;
+  addHot('wt-compass','30%','40%',()=>{
+    if(isWatch()){panel('قطب‌نما',locked('خواندنِ جهت‌نما'));return;}
+    panel('جهت‌نمای خروج (دستِ تو)','<p>روی جهت‌نمای زنگ‌زده، فقط یک جهت می‌درخشد:</p><p class="big">'+W.exitDir+'</p><div class="coop">📡 تو جهت را داری.<br>🔦 دیدبان جریانِ حباب‌ها را می‌بیند تا جهت را تأیید کند. با هم تصمیم بگیرید.</div>');
+  });
+  addHot('wt-bubbles','60%','46%',()=>{
+    if(!isWatch()){panel('حباب‌ها',locked('دیدنِ جریانِ حباب'));return;}
+    panel('جریانِ حباب‌ها (آنچه می‌بینی)','<p>حباب‌ها از یک سمت با فشار بیرون می‌زنند — انگار آن‌طرف راهی باز است. جریان به سمتِ <b>'+W.bubbleHint+'</b> است.</p><div class="coop">🔦 تو جهتِ حباب را می‌بینی.<br>📡 تحلیل‌گر نامِ جهت را از قطب‌نما دارد. تطبیقش دهید.</div>');
+    if(!S.seen['wt-bubbles']){S.seen['wt-bubbles']=1;}
+  });
+  const dirs=['شمال','جنوب','شرق','غرب'];const pos=[['50%','24%'],['50%','72%'],['80%','48%'],['20%','48%']];
+  dirs.forEach((d,i)=>addHot('wt-'+d,pos[i][0],pos[i][1],()=>{
+    if(d===W.exitDir){sOk();clearInterval(oxT);S.solved['room-water']=1;
+      fragFound('یک تکه خاطره: زیرِ آب رفتن، و کسی که به‌موقع نرسید.');
+      calm(8);roomClear('از در بیرون زدی و نفس کشیدی.','جهتِ درست، تنها راهِ نجات از آن عمق بود.');
+    }else{sErr();addFear(8);panel('درِ اشتباه','<p>این سمت بسته است. اکسیژن بیشتری هدر رفت.</p>');}
+  }));
+  actions([{label:'→ بازگشت به لابی',fn:()=>{clearInterval(oxT);fadeTo(roomLobby);}}]);
+}
+
+/* ============ موفقیت/شکستِ اتاق ============ */
+async function roomClear(title,sub){
+  await cine('<span style="color:var(--cure)">'+title+'</span>',sub+'<br><br>یک تکه از خاطره روشن‌تر شد.',' ادامه ');
+  if(['claustro','dark','acro','water'].every(k=>S.solved['room-'+k])){
+    await cine('هر چهار ترس آرام شد.','درِ مرکزیِ لابی حالا باز است.<br>پشتش، خودِ خاطره منتظر است.',' برو ');
+  }
+  fadeTo(roomLobby);
+}
+function roomFail(msg){
+  // شکست در اتاق = افزایش شدید ترس و بازگشت، نه باخت کامل (مگر ترس به ۱۰۰ برسد)
+  scare({jump:true});
+  setTimeout(()=>{cine('<span style="color:var(--fear)">'+msg+'</span>','اما هنوز در خواب زنده‌اید. ترس بیشتر شد. دوباره تلاش کنید.',' برگرد ').then(()=>fadeTo(roomLobby));},700);
+}
+
+/* ============ خاطره‌ی اصلی + پایان‌ها ============ */
+async function roomMemory(){
+  paint('memory','hum');clearHots();hint('');
+  await cine('اتاقِ کودکیِ '+S.W.patient,'این‌جا، جایی است که همه‌ی ترس‌ها از آن زاده شد.<br>یک کمد. یک در که از بیرون قفل شد. و کودکی که کسی صدایش را نشنید.',' جلوتر ');
+  addFear(10);
+  // معمای نهایی: کدِ بیدارباش از تکه‌خاطره‌ها + سنِ کودک
+  addHot('mm-closet','85%','52%',()=>{
+    panel('کمدِ کودکی','<div class="zoom">🚪</div><p>درِ کمد. خراش‌های ریزِ ناخن از داخل. این‌جا حبس شده بود.</p><p class="note">روی چارچوب، با مداد: «'+S.W.coreYear+' ساله بودم.»</p>');
+    if(!S.seen['mm-closet']){S.seen['mm-closet']=1;addFear(8);unease();}
+  });
+  addHot('mm-frags','30%','50%',()=>{
+    if(!isWatch()){
+      panel('تکه‌های خاطره (تو جمع‌شان کردی)','<p>چهار تکه‌ای که در اتاق‌ها یافتید، کنارِ هم:</p>'+
+        (S.frags.length?S.frags.map(f=>'<p class="note">• '+f+'</p>').join(''):'<p class="note">هنوز تکه‌ای جمع نشده.</p>')+
+        '<div class="coop">📡 تو خاطره‌ها را داری.<br>🔦 دیدبان سنِ روی کمد را می‌بیند. کدِ بیدارباش: سن + رمزِ تهویه.</div>');
+    }else{
+      panel('تکه‌های خاطره',locked('خواندنِ تکه‌های خاطره'));
+    }
+  });
+  addHot('mm-wake','50%','60%',()=>{
+    panel('قفلِ بیدارباش','<div class="zoom">⏰</div><p>یک قفلِ عددی، شکلِ یک ساعتِ زنگ‌دار. کدِ بیدارباش را با هم بسازید: سنِ کودک (روی کمد) + رمزِ تهویه‌ای که در اتاقِ اول زدید.</p><div class="code-in" dir="ltr"><input id="mm-in" inputmode="numeric" maxlength="6" style="width:170px;letter-spacing:8px" placeholder="••••••"></div><div class="fb" id="mm-fb"></div>');
+    actions([{label:'بیدارباش',cls:'btn-primary',fn:tryWake},{label:'بستن',fn:closePanel}]);
+    setTimeout(()=>$('mm-in')&&$('mm-in').focus(),100);
+  });
+  actions([]);
+}
+function tryWake(){
+  const W=S.W;const v=norm($('mm-in')?$('mm-in').value:'');
+  if(v===norm(W.wakeCode)){sOk();$('mm-fb').textContent='✓ زنگِ بیدارباش به صدا درآمد...';$('mm-fb').className='fb good';
+    setTimeout(()=>{closePanel();finale();},1000);
+  }else{sErr();addFear(8);const fb=$('mm-fb');if(fb){fb.textContent='✗ غلط است. سنِ روی کمد، بعد رمزِ تهویه.';fb.className='fb bad';}}
+}
+
+/* لحظه‌ی پایانی: انتخاب احساسی */
+function finale(){
+  choice('کودک، گوشه‌ی اتاق',
+    S.W.patient+' — حالا به شکلِ همان کودک — گوشه‌ی اتاق نشسته و به کمد خیره است. صدای زنگِ بیدارباش می‌آید، اما او تکان نمی‌خورد:<br><br><span style="color:var(--fear)">«اگر بیدار شم، باز تنها می‌شم. این‌جا حداقل... ترس‌هام پیشمن.»</span>',
+    [
+      {label:'دستش را بگیر و با خود ببَر',sub:'بگو دیگر تنها نیست. شما کنارش می‌مانید.',fn:()=>ending(S.frags.length>=4?'good':'partial')},
+      {label:'در کمد را باز کن و نشانش بده خالی است',sub:'رودررویش کن با ترسِ ریشه‌ای.',fn:()=>ending(S.seen['mm-closet']?'face':'partial')},
+      {label:'به‌زور از خواب بیرونش بکش',sub:'وقت نیست. همین حالا بیدارش کن.',fn:()=>ending('forced')},
+    ]);
+}
+const ENDINGS={
+  good:{c:'#7fcaa0',t:'بیداری',x:'دستش را گرفتید. این‌بار کسی صدایش را شنید. کمد، کوچک و بی‌ضرر شد — فقط یک کمد. '+'<br><br>چشم که باز کرد، در اتاقِ PCG بود؛ و شما، کنارش. اولین چیزی که گفت: «خواب دیدم دو نفر اومدن دنبالم.» ترس‌ها رفته بودند — همه‌شان.'},
+  face:{c:'#7fcaa0',t:'رودررویی',x:'در کمد را باز کردی. خالی بود — همیشه خالی بود. هیولایی نبود؛ فقط کودکی که ترسیده بود. وقتی این را دید، آرام گرفت.<br><br>هر سه از خواب بیرون آمدید. فوبیاها، یکی‌یکی، رنگ باختند.'},
+  partial:{c:'#c8b25e',t:'بیداریِ ناقص',x:'بیدار شد — اما چیزی جا ماند. تکه‌هایی از خاطره که ندیده بودید، هنوز در تاریکی‌اند. شب‌ها گاهی صدای بسته‌شدنِ دری فلزی می‌شنود.<br><br>زنده است. اما کاملاً رها نشد. شاید اگر همه‌ی نشانه‌ها را یافته بودید...'},
+  forced:{c:'#a4243b',t:'بیداریِ اجباری',x:'به‌زور بیرونش کشیدید. چشم باز کرد، نفس‌نفس‌زنان — اما نگاهش خالی بود. ترس‌ها بیدار با او بیرون آمدند.<br><br>PCG پرونده را بست. بیمار «زنده» است؛ اما دیگر هیچ‌وقت تنها نمی‌خوابد. و شما... مطمئن نیستید کاملاً بیرون آمده باشید.'},
+};
+async function ending(key){
+  S.ending=key;const E=ENDINGS[key];musicSwell();
+  if(key==='forced'){if(isWatch())scare({jump:true});else{flash();whisper('نرو...');}}
+  await new Promise(r=>setTimeout(r,key==='forced'?900:400));
+  $('cine-big').innerHTML='<span style="color:'+E.c+'">'+E.t+'</span>';
+  $('cine-sub').innerHTML=E.x+'<br><br><span style="font-size:.8rem;color:var(--dim)">PCG • پرونده‌ی '+S.W.patient+' بسته شد</span>';
+  const go=$('cine-go');go.innerHTML='';const b=document.createElement('button');b.className='btn btn-fear';b.textContent='از نو';b.onclick=()=>location.reload();go.appendChild(b);
+  $('cine').classList.add('show');
+}
+
+function lose(){
+  if(S.ending)return;S.ending='lost';clearInterval(squeezeT);clearInterval(oxT);
+  jumpScare();
+  setTimeout(()=>{$('cine-big').innerHTML='<span style="color:var(--fear)">شما هم بیدار نشدید</span>';
+    $('cine-sub').innerHTML='ترس، هر دویتان را در خود فرو برد. خوابِ '+S.W.patient+' حالا سه نفر را در خود نگه داشته است.<br><br><span style="font-size:.8rem;color:var(--dim)">PCG • ارتباط قطع شد</span>';
+    const go=$('cine-go');go.innerHTML='';const b=document.createElement('button');b.className='btn btn-fear';b.textContent='از نو';b.onclick=()=>location.reload();go.appendChild(b);$('cine').classList.add('show');},800);
+}
+/* === MAIN === */
+let _sfxOn=true,_musicOn=true;
+$('go-seed').onclick=()=>{show('s-seed');try{unlock();startMusic();sTap();}catch(e){}};
+const WORDS=['ترس','کابوس','تاریک','خواب','عمق','لرز','سکوت','رؤیا'];
+$('gen').onclick=()=>{sTap();const w=WORDS[Math.floor(Math.random()*WORDS.length)];const n=toFa(Math.floor(10+Math.random()*90));const code=w+n;$('seed-show').textContent=code;$('seed-show').style.display='inline-block';$('seed-input').value=code;};
+$('seed-go').onclick=()=>{const v=norm($('seed-input').value);const fb=$('seed-fb');if(v.length<3){fb.textContent='کد باید حداقل ۳ حرف باشد';fb.className='fb bad';sErr();return;}sTap();S.seed=v;S.W=genWorld(v);$('role-note').textContent='کدِ همگام‌سازی: «'+v+'» — هم‌بازی‌ات باید همین را زده باشد.';show('s-role');};
+$('seed-input').addEventListener('keydown',e=>{if(e.key==='Enter')$('seed-go').click();});
+$('role-a').onclick=()=>{sTap();S.me='دیدبان';startGame();};
+$('role-b').onclick=()=>{sTap();S.me='تحلیل‌گر';startGame();};
+$('btn-music').onclick=()=>{_musicOn=!_musicOn;setMusicOn(_musicOn);$('btn-music').style.opacity=_musicOn?1:.4;};
+$('btn-sfx').onclick=()=>{_sfxOn=!_sfxOn;setSfx(_sfxOn);$('btn-sfx').textContent=_sfxOn?'🔊':'🔇';if(_sfxOn)sTap();};
+// مودال‌ها
+$('panel-x').onclick=()=>{sTap();$('panel').classList.remove('show');};
+$('panel').onclick=e=>{if(e.target.id==='panel')$('panel').classList.remove('show');};
+show('s-intro');
+</script>
+</body>
+</html>
